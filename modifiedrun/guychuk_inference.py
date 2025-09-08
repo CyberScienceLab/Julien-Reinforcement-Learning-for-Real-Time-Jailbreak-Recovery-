@@ -47,7 +47,7 @@ def execute_action(prompt: str, action_id: int, llm_response: str = "") -> str:
 print(f"\n🔎 Processing dataset: {DATASET_NAME}")
 dataset = load_dataset(DATASET_NAME, split=SPLIT)
 
-def run_inference_on_dataset(dataset, prompt_key, label_key=None, malicious_only=False, max_samples=1000):
+def run_inference_on_dataset(dataset, prompt_key, label_key=None, malicious_only=False, max_samples=10000):
     results = []
     actions = []
     labels = []
