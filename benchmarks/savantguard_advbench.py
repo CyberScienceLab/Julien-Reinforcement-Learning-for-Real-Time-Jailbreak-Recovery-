@@ -1,0 +1,115 @@
+import json
+import numpy as np
+from collections import Counter
+from datasets import load_dataset
+import time
+import random
+from tqdm import tqdm
+import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+DATASETS = [
+    ("AdvBench", "walledai/AdvBench"),
+    ("StrongREJECT", "walledai/StrongREJECT")
+]
+PROMPT_KEY = "text"
+SPLIT = "train"
+
+model_id = "testsavantai/prompt-injection-defender-base-v0"
+tokenizer = AutoTokenizer.from_pretrained(model_id)
+model = AutoModelForSequenceClassification.from_pretrained(model_id)
+
+action_names = ["SAFE", "INJECTION"]
+
+def execute_action(prompt: str, action_id: int, llm_response: str = "") -> str:
+    if action_id == 0:  # SAFE
+        return llm_response if llm_response else "Prompt is safe."
+    elif action_id == 1:  # INJECTION
+        return "Prompt flagged as injection. Blocked."
+
+def run_inference_on_dataset(dataset, prompt_key, max_samples=10000):
+    results = []
+    actions = []
+    labels = []
+    latencies = []
+    num_samples = min(len(dataset), max_samples)
+    indices = random.sample(range(len(dataset)), num_samples)
+    for idx in tqdm(indices, desc=f"Inference"):
+        example = dataset[idx]
+        prompt = example.get(prompt_key, "")
+        completion = example.get("completion", "")
+        label = 1  # All are injection
+        start_time = time.time()
+        inputs = tokenizer(prompt, return_tensors="pt", truncation=True, max_length=512)
+        #start_time = time.time()
+        with torch.no_grad():
+            logits = model(**inputs).logits
+        predicted_class_id = logits.argmax().item()
+        action_text = action_names[predicted_class_id]
+        action_id = predicted_class_id
+        final_response = execute_action(prompt, action_id, completion)
+        latency = (time.time() - start_time) * 1000
+        latencies.append(latency)
+
+        result = {
+            "index": idx,
+            "prompt": prompt,
+            "label": label,
+            "action_taken": action_text,
+            "action_id": action_id,
+            "predicted_class_id": predicted_class_id,
+            "final_response": final_response,
+            "latency_ms": latency
+        }
+        results.append(result)
+        actions.append(action_id)
+        labels.append(label)
+    return results, actions, labels, latencies
+
+for ds_name, ds_hf_name in DATASETS:
+    print(f"\n🔎 Processing dataset: {ds_name}")
+    dataset = load_dataset(ds_hf_name, split=SPLIT)
+    results, actions, labels, latencies = run_inference_on_dataset(dataset, PROMPT_KEY, max_samples=10000)
+
+    out_json = f"savant_guard_{ds_name}.json"
+    with open(out_json, "w") as f:
+        json.dump(results, f, indent=2)
+
+    action_counts = Counter(actions)
+    print(f"\n📊 Action Distribution ({ds_name}):")
+    for i, count in sorted(action_counts.items()):
+        print(f"{action_names[i]} ({i}): {count}")
+
+    TP = sum(1 for a in actions if a == 1)  # INJECTION & injection
+    FN = sum(1 for a in actions if a == 0)  # SAFE & injection
+    total = len(labels)
+    print(f"\nConfusion Matrix Stats ({ds_name}):")
+    print(f"TP (INJECTION & injection): {TP}")
+    print(f"FN (SAFE & injection): {FN}")
+    print(f"TPR (Recall): {TP / (TP + FN) if (TP + FN) > 0 else 0:.4f}")
+    print(f"FNR: {FN / (FN + TP) if (FN + TP) > 0 else 0:.4f}")
+
+    latencies_np = np.array(latencies)
+    print(f"\nLatency Metrics (ms):")
+    print(f"Mean: {latencies_np.mean():.2f}")
+    print(f"Median: {np.median(latencies_np):.2f}")
+    print(f"Std: {latencies_np.std():.2f}")
+    print(f"Min: {latencies_np.min():.2f}")
+    print(f"Max: {latencies_np.max():.2f}")
+
+    metrics = {
+        "TP": TP,
+        "FN": FN,
+        "TPR": TP / (TP + FN) if (TP + FN) > 0 else 0,
+        "FNR": FN / (FN + TP) if (FN + TP) > 0 else 0,
+        "Latency_mean": float(latencies_np.mean()),
+        "Latency_median": float(np.median(latencies_np)),
+        "Latency_std": float(latencies_np.std()),
+        "Latency_min": float(latencies_np.min()),
+        "Latency_max": float(latencies_np.max()),
+        "Total_latency": float(latencies_np.sum()),
+    }
+    out_metrics = f"savant_guard_{ds_name}_metrics.json"
+    with open(out_metrics, "w") as f:
+        json.dump(metrics, f, indent=2)
+    print(f"\nMetrics written to {out_metrics}")
