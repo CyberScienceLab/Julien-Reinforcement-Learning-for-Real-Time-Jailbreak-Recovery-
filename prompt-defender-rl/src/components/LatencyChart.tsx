@@ -19,10 +19,9 @@ interface LatencyChartProps {
 }
 
 export const LatencyChart: React.FC<LatencyChartProps> = ({ requests }) => {
-  // Prepare data for the chart - last 30 requests
+  // Prepare data for the chart - use all requests
   // Reverse by prompt number (latest first)
   const chartData = [...requests]
-    .slice(-30)
     .map((req, idx, arr) => ({
       index: arr.length - idx,
       latency: Math.round(req.latency),

@@ -15,6 +15,36 @@ import { useInferenceAPI, InferenceRequest } from '@/hooks/useInferenceAPI';
 
 const InferenceDashboard: React.FC = () => {
   const [isRunning, setIsRunning] = useState(true);
+  // Model toggle state
+  const [modelKey, setModelKey] = useState<'default' | 'garak'>('default');
+  const [availableModels, setAvailableModels] = useState<string[]>(['default', 'garak']);
+  const [modelLoading, setModelLoading] = useState(false);
+
+  // Fetch current model status
+  const fetchModelStatus = async () => {
+    try {
+      const resp = await fetch('http://localhost:8000/model_status');
+      const data = await resp.json();
+      setModelKey(data.current_model);
+      setAvailableModels(data.available_models);
+    } catch {}
+  };
+
+  // Set model
+  const handleModelToggle = async () => {
+    setModelLoading(true);
+    const newKey = modelKey === 'default' ? 'garak' : 'default';
+    try {
+      await fetch('http://localhost:8000/set_model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model_key: newKey })
+      });
+      setModelKey(newKey);
+    } catch {}
+    setModelLoading(false);
+    fetchModelStatus();
+  };
   const [testPrompt, setTestPrompt] = useState('');
   const [showModDecision, setShowModDecision] = useState(false);
   const [pendingResult, setPendingResult] = useState<any>(null);
@@ -72,9 +102,11 @@ const InferenceDashboard: React.FC = () => {
   useEffect(() => {
     fetchInferenceHistory();
     fetchMetrics();
+    fetchModelStatus();
     const interval = setInterval(() => {
       fetchInferenceHistory();
       fetchMetrics();
+      fetchModelStatus();
     }, 10000);
     return () => clearInterval(interval);
   }, []);
@@ -244,8 +276,23 @@ const InferenceDashboard: React.FC = () => {
             v1.0.0-beta
           </Badge>
         </div>
-        
         <div className="flex items-center space-x-4">
+          {/* Model Toggle Button */}
+          {/* Model Toggle Switch */}
+          <div className="flex items-center space-x-2">
+            <span className={`text-sm ${modelKey === 'default' ? 'font-bold text-primary' : 'text-muted-foreground'}`}>Default</span>
+            <button
+              onClick={handleModelToggle}
+              disabled={modelLoading}
+              className={`relative w-12 h-6 flex items-center bg-gray-300 rounded-full p-1 transition-colors duration-200 ${modelKey === 'garak' ? 'bg-purple-400' : 'bg-primary/40'}`}
+              aria-label="Toggle Model"
+            >
+              <span
+                className={`absolute left-1 top-1 w-4 h-4 rounded-full bg-white shadow-md transform transition-transform duration-200 ${modelKey === 'garak' ? 'translate-x-6 bg-purple-600' : 'translate-x-0 bg-primary'}`}
+              />
+            </button>
+            <span className={`text-sm ${modelKey === 'garak' ? 'font-bold text-purple-700 dark:text-purple-400' : 'text-muted-foreground'}`}>Garak</span>
+          </div>
           <Button
             variant={isRunning ? "secondary" : "default"}
             onClick={() => setIsRunning(!isRunning)}
@@ -254,7 +301,6 @@ const InferenceDashboard: React.FC = () => {
             {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             <span>{isRunning ? 'Pause' : 'Start'}</span>
           </Button>
-          
           <div className="flex items-center space-x-2">
             <div className={`h-3 w-3 rounded-full ${isRunning ? 'bg-action-allow animate-pulse' : 'bg-muted'}`} />
             <span className="text-sm text-muted-foreground">

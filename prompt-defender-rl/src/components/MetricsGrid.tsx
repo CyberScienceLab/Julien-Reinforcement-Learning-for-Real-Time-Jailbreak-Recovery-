@@ -19,7 +19,7 @@ interface MetricsGridProps {
 }
 
 export const MetricsGrid: React.FC<MetricsGridProps> = ({ requests }) => {
-  const recentRequests = requests.slice(0, 20);
+  const recentRequests = requests;
   
   const totalRequests = recentRequests.length;
   const avgLatency = recentRequests.length > 0 

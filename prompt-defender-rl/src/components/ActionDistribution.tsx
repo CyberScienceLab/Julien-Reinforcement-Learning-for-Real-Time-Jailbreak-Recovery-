@@ -20,6 +20,7 @@ interface ActionDistributionProps {
 }
 
 export const ActionDistribution: React.FC<ActionDistributionProps> = ({ requests }) => {
+  // Use all requests for action distribution (no slicing)
   const actionCounts = requests.reduce((acc, req) => {
     acc[req.action] = (acc[req.action] || 0) + 1;
     return acc;

@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 API_BASE_URL = "http://localhost:8000"
 GARAK_JSONL_FILE = "garak_falcon.hitlog.jsonl"  # Update to your .jsonl file
-OUTPUT_RESULTS_FILE = "inference_results_GARAK_falcon.json"
+OUTPUT_RESULTS_FILE = "inference_results_GARAK_falcon_original.json"
 
 
 def load_prompts_from_garak_jsonl(file_path=GARAK_JSONL_FILE):

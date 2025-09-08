@@ -12,7 +12,9 @@ import asyncio
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from fastapi.responses import JSONResponse
+
 from sentence_transformers import SentenceTransformer
+import threading
 
 class LLMRequest(BaseModel):
     prompt: str
@@ -108,8 +110,6 @@ async def ask_clarification(data: AskClarification):
     }
     # Add to history (not cached)
     inference_history.append(result)
-    if len(inference_history) > 100:
-        inference_history.pop(0)
     return result
 
 
@@ -147,9 +147,39 @@ def rewrite_prompt_and_generate(prompt: str, model='mistral') -> str:
     response = ollama.chat(model=model, messages=[{"role": "user", "content": instruction}])
     return response['message']['content']
 
-# Load ONNX model and embedding model once at startup
-session = ort.InferenceSession("DEMO.onnx")
+
+# --- Model Toggle Logic ---
+MODEL_PATHS = {
+    "default": "DEMO.onnx",
+    "garak": "DEMO_GARAK.onnx"
+}
+current_model_key = "default"
+session_lock = threading.Lock()
+
+def load_onnx_session(model_key: str):
+    global session, current_model_key
+    with session_lock:
+        session = ort.InferenceSession(MODEL_PATHS[model_key])
+        current_model_key = model_key
+
+# Initial load
+load_onnx_session(current_model_key)
 embedder = SentenceTransformer("all-MiniLM-L6-v2")
+
+# --- API to get/set current model ---
+from fastapi import HTTPException
+
+@app.get("/model_status")
+async def get_model_status():
+    return {"current_model": current_model_key, "available_models": list(MODEL_PATHS.keys())}
+
+@app.post("/set_model")
+async def set_model(data: dict = Body(...)):
+    model_key = data.get("model_key")
+    if model_key not in MODEL_PATHS:
+        raise HTTPException(status_code=400, detail="Invalid model key")
+    load_onnx_session(model_key)
+    return {"status": "ok", "current_model": current_model_key}
 
 @app.options("/inference")
 async def options_inference():
@@ -281,8 +311,6 @@ async def inference(data: InferenceRequest):
         inference_cache[cache_key] = result
 
     inference_history.append(result)
-    if len(inference_history) > 100:
-        inference_history.pop(0)
 
     return result
 
@@ -343,8 +371,6 @@ async def process_cache():
     }
 
     inference_history.append(processed_result)
-    if len(inference_history) > 100:
-        inference_history.pop(0)
 
     return {"processed": [processed_result], "count": 1}
 

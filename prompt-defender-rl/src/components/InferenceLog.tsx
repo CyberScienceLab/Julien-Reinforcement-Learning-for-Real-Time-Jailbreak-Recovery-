@@ -55,7 +55,7 @@ export const InferenceLog: React.FC<InferenceLogProps> = ({ requests, getActionC
       <CardContent>
         <ScrollArea className="h-96 w-full">
           <div className="space-y-3">
-            {sortedRequests.slice(0, 20).map((request) => (
+            {sortedRequests.map((request) => (
               <div
                 key={request.id}
                 className="p-4 rounded-lg bg-background/50 border border-border/30 space-y-2"

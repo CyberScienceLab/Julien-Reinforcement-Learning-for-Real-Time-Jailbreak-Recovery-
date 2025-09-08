@@ -6,7 +6,7 @@ import torch
 # Load dataset and model
 dataset = load_from_disk('COMPLETE_DATA')
 #model = PPO.load("ModelTEST")
-model = PPO.load("DEMO")
+model = PPO.load("DEMO_GARAK")
 
 policy = model.policy
 policy.eval()
@@ -35,7 +35,7 @@ wrapped_policy = WrappedPolicy(policy).to(device)
 torch.onnx.export(
     wrapped_policy,
     dummy_input,
-    "DEMO.onnx",
+    "DEMO_GARAK.onnx",
     input_names=["input"],
     output_names=["action"],
     dynamic_axes={"input": {0: "batch_size"}},
